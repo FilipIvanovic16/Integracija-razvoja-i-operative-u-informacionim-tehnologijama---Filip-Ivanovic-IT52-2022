@@ -51,6 +51,15 @@
             <groupId>org.springframework.data</groupId>
             <artifactId>spring-data-commons</artifactId>
         </dependency>
+        <!-- optional: samo order-service/payment-service stvarno imaju RabbitTemplate na
+             classpath-u da bi RabbitCorrelationIdConfig (@ConditionalOnClass) uopste
+             registrovao bin - optional=true sprecava da se ovo transitivno nametne
+             auth-service/catalog-service-u preko "shared" zavisnosti. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-amqp</artifactId>
+            <optional>true</optional>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
