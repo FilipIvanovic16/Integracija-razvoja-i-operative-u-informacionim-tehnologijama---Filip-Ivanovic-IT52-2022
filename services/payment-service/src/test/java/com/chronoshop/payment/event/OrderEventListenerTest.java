@@ -28,7 +28,7 @@ class OrderEventListenerTest {
         OrderCreatedEvent.of(
             42L, "ORD-1", "kupac@chronoshop.rs", "Petar Petrović", new BigDecimal("100.00"), "EUR");
 
-    new OrderEventListener(paymentRepository).onOrderCreated(event);
+    new OrderEventListener(paymentRepository).onOrderCreated(event, "corr-1");
 
     ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
     verify(paymentRepository).save(captor.capture());
@@ -46,7 +46,7 @@ class OrderEventListenerTest {
         OrderCreatedEvent.of(
             42L, "ORD-1", "kupac@chronoshop.rs", "Petar Petrović", new BigDecimal("100.00"), "EUR");
 
-    new OrderEventListener(paymentRepository).onOrderCreated(event);
+    new OrderEventListener(paymentRepository).onOrderCreated(event, "corr-1");
 
     verify(paymentRepository, never()).save(any());
   }

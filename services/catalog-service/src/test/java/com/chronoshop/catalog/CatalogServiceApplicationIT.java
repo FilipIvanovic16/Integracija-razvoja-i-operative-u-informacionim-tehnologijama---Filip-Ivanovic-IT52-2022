@@ -156,4 +156,12 @@ class CatalogServiceApplicationIT {
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
   }
+
+  @Test
+  void getMissingWatch_returnsGlobalExceptionHandlerShape_notTheDefaultErrorPage() {
+    var response = restTemplate.getForEntity("/api/watches/999999", String.class);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(response.getBody()).contains("\"error\":\"Not Found\"").contains("\"message\":");
+  }
 }
