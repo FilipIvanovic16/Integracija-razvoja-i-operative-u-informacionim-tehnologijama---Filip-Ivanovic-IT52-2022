@@ -24,7 +24,7 @@ class OrderEventListenerTest {
         OrderCreatedEvent.of(
             1L, "ORD-1", "kupac@chronoshop.rs", "Petar Petrović", new BigDecimal("100.00"), "EUR");
 
-    new OrderEventListener(broadcaster).onOrderCreated(event);
+    new OrderEventListener(broadcaster).onOrderCreated(event, "corr-1");
 
     ArgumentCaptor<NotificationEvent> captor = ArgumentCaptor.forClass(NotificationEvent.class);
     verify(broadcaster).publish(captor.capture());

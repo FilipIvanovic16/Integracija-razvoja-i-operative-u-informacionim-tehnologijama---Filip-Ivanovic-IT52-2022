@@ -24,7 +24,7 @@ class PaymentEventListenerTest {
     PaymentCompletedEvent event =
         PaymentCompletedEvent.of(1L, "ORD-1", "pi_123", new BigDecimal("100.00"), "EUR");
 
-    new PaymentEventListener(broadcaster).onPaymentCompleted(event);
+    new PaymentEventListener(broadcaster).onPaymentCompleted(event, "corr-1");
 
     ArgumentCaptor<NotificationEvent> captor = ArgumentCaptor.forClass(NotificationEvent.class);
     verify(broadcaster).publish(captor.capture());
@@ -35,7 +35,7 @@ class PaymentEventListenerTest {
   void onPaymentFailed_publishesNotification() {
     PaymentFailedEvent event = PaymentFailedEvent.of(1L, "ORD-1", "card declined");
 
-    new PaymentEventListener(broadcaster).onPaymentFailed(event);
+    new PaymentEventListener(broadcaster).onPaymentFailed(event, "corr-1");
 
     ArgumentCaptor<NotificationEvent> captor = ArgumentCaptor.forClass(NotificationEvent.class);
     verify(broadcaster).publish(captor.capture());
