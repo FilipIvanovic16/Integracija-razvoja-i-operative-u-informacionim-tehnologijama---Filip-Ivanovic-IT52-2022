@@ -25,6 +25,7 @@
         <stripe.version>24.16.0</stripe.version>
         <grpc.version>1.63.0</grpc.version>
         <protobuf.version>3.25.3</protobuf.version>
+        <logstash-logback-encoder.version>7.4</logstash-logback-encoder.version>
         <!-- 1.19.7 (Boot default) ne radi na Windows npipe sa novijim Docker Desktop API-jem -->
         <testcontainers.version>1.20.4</testcontainers.version>
         <!-- Testcontainers integration testovi (*IT) zahtevaju Docker; na ovoj Windows masini
