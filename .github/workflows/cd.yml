@@ -1,0 +1,112 @@
+name: CD
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAMESPACE: filipivanovic16
+
+jobs:
+  build-and-push:
+    name: Build and push (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: auth-service
+            context: .
+            dockerfile: services/auth-service/Dockerfile
+          - name: catalog-service
+            context: .
+            dockerfile: services/catalog-service/Dockerfile
+          - name: order-service
+            context: .
+            dockerfile: services/order-service/Dockerfile
+          - name: payment-service
+            context: .
+            dockerfile: services/payment-service/Dockerfile
+          - name: api-gateway
+            context: .
+            dockerfile: services/api-gateway/Dockerfile
+          - name: notification-service
+            context: .
+            dockerfile: services/notification-service/Dockerfile
+          - name: frontend
+            context: ./frontend
+            dockerfile: frontend/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push (sha tag only - "latest" only advances after a successful smoke test)
+        run: |
+          IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/chronoshop-${{ matrix.name }}"
+          docker build \
+            -f ${{ matrix.dockerfile }} \
+            -t "$IMAGE:sha-${{ github.sha }}" \
+            --build-arg VITE_STRIPE_PUBLISHABLE_KEY=${{ secrets.VITE_STRIPE_PUBLISHABLE_KEY || 'pk_test_xxx' }} \
+            ${{ matrix.context }}
+          docker push "$IMAGE:sha-${{ github.sha }}"
+
+  deploy:
+    name: Deploy + smoke test + promote/rollback
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    env:
+      JWT_SECRET: Z2VuZXJpc2FuLXRham5pLWtsanVjLXphLWNocm9ub3Nob3AtMjAyNi1lb25pcw==
+      STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+      STRIPE_WEBHOOK_SECRET: whsec_e2e_test_secret
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Deploy sha-${{ github.sha }}
+        id: deploy
+        run: ./infra/deploy.sh sha-${{ github.sha }}
+
+      - name: Smoke test
+        id: smoke
+        run: ./infra/smoke-test.sh
+
+      - name: Promote to latest
+        if: success()
+        run: |
+          for svc in auth-service catalog-service order-service payment-service api-gateway notification-service frontend; do
+            IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/chronoshop-$svc"
+            docker pull "$IMAGE:sha-${{ github.sha }}"
+            docker tag "$IMAGE:sha-${{ github.sha }}" "$IMAGE:latest"
+            docker push "$IMAGE:latest"
+          done
+
+      - name: Rollback to latest (previous known-good) on failure
+        if: failure() && steps.deploy.outcome != 'skipped'
+        run: |
+          echo "Deploy or smoke test failed - rolling back to the last known-good (latest) tag."
+          docker compose down -v || true
+          ./infra/deploy.sh latest
+          ./infra/smoke-test.sh
+
+      - name: Dump service logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
