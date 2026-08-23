@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Segoe UI', Arial, sans-serif; background: #fff; }
+  #canvas { position: relative; width: 1700px; background: #fff; }
+  h1 { position:absolute; top: 8px; left: 20px; font-size: 20px; margin:0; color:#111; }
+  .actor {
+    position: absolute; top: 50px; width: 190px; margin-left: -95px;
+    border: 2px solid #333; border-radius: 8px; padding: 8px 6px;
+    text-align: center; font-weight: 700; font-size: 13.5px; background: #eef2ff;
+  }
+  .lifeline { position: absolute; top: 90px; width: 2px; background: repeating-linear-gradient(to bottom, #999 0 6px, transparent 6px 12px); }
+  svg#msgs { position: absolute; top: 0; left: 0; }
+  .mlabel { position: absolute; font-size: 12.5px; background: #fff; padding: 1px 4px; color: #111; }
+  .note { position: absolute; border: 1px solid #b45309; background: #fef3c7; border-radius: 5px; padding: 5px 9px; font-size: 12px; text-align:center; }
+  .phase { position: absolute; left: 10px; font-size: 13px; font-weight: 700; color: #7e22ce; border-left: 3px solid #7e22ce; padding-left: 8px; }
+</style>
+</head>
+<body>
+<div id="canvas">
+  <h1>Order flow — od checkout-a do potvrde plaćanja</h1>
+  <svg id="msgs"></svg>
+</div>
+<script>
+const actors = [
+  {id:'client', label:'Klijent (React)'},
+  {id:'gw', label:'API Gateway'},
+  {id:'order', label:'order-service'},
+  {id:'catalog', label:'catalog-service'},
+  {id:'mq', label:'RabbitMQ\nchronoshop.events'},
+  {id:'payment', label:'payment-service'},
+  {id:'stripe', label:'Stripe'},
+  {id:'notif', label:'notification-service'},
+];
+const startX = 130, gapX = 205;
+actors.forEach((a,i) => a.x = startX + i*gapX);
+const canvas = document.getElementById('canvas');
+canvas.style.width = (startX + (actors.length-1)*gapX + 150) + 'px';
+
+actors.forEach(a => {
+  const d = document.createElement('div');
+  d.className = 'actor';
+  d.style.left = a.x + 'px';
+  d.innerHTML = a.label.split('\n').join('<br>');
+  canvas.appendChild(d);
+});
+
+let y = 120;
+const rowH = 52;
+const svg = document.getElementById('msgs');
+
+function defMarker(color) {
+  const id = 'm-' + color.replace('#','');
+  if (document.getElementById(id)) return id;
+  let defs = svg.querySelector('defs');
+  if (!defs) { defs = document.createElementNS('http://www.w3.org/2000/svg','defs'); svg.appendChild(defs); }
+  const marker = document.createElementNS('http://www.w3.org/2000/svg','marker');
+  marker.setAttribute('id', id);
+  marker.setAttribute('markerWidth','8'); marker.setAttribute('markerHeight','8');
+  marker.setAttribute('refX','6'); marker.setAttribute('refY','3'); marker.setAttribute('orient','auto');
+  const p = document.createElementNS('http://www.w3.org/2000/svg','path');
+  p.setAttribute('d','M0,0 L0,6 L7,3 z'); p.setAttribute('fill', color);
+  marker.appendChild(p);
+  defs.appendChild(marker);
+  return id;
+}
+
+function msg(fromId, toId, label, opts) {
+  opts = opts || {};
+  const from = actors.find(a=>a.id===fromId), to = actors.find(a=>a.id===toId);
+  const color = opts.color || '#1d4ed8';
+  const markerId = defMarker(color);
+  const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+  path.setAttribute('d', `M ${from.x} ${y} L ${to.x} ${y}`);
+  path.setAttribute('stroke', color);
+  path.setAttribute('stroke-width','2');
+  if (opts.dashed) path.setAttribute('stroke-dasharray','6,4');
+  path.setAttribute('marker-end', 'url(#'+markerId+')');
+  svg.appendChild(path);
+  const lbl = document.createElement('div');
+  lbl.className = 'mlabel';
+  lbl.style.top = (y-19) + 'px';
+  const midx = (from.x+to.x)/2;
+  lbl.style.left = midx + 'px';
+  lbl.style.transform = 'translateX(-50%)';
+  lbl.style.color = color;
+  lbl.textContent = label;
+  canvas.appendChild(lbl);
+  y += rowH;
+}
+
+function note(actorId, text, opts) {
+  opts = opts || {};
+  const a = actors.find(x=>x.id===actorId);
+  const d = document.createElement('div');
+  d.className = 'note';
+  d.style.left = (a.x - 100) + 'px';
+  d.style.top = (y-14) + 'px';
+  d.style.width = '200px';
+  d.textContent = text;
+  canvas.appendChild(d);
+  y += (opts.h || 40);
+}
+
+function phase(text) {
+  y += 8;
+  const d = document.createElement('div');
+  d.className = 'phase';
+  d.style.top = (y-4) + 'px';
+  d.textContent = text;
+  canvas.appendChild(d);
+  y += 34;
+}
+
+phase('1. Checkout');
+msg('client','gw','POST /api/orders (JWT)');
+msg('gw','order','POST /api/orders');
+msg('order','catalog','gRPC CheckStock / ReserveStock', {color:'#b45309'});
+msg('catalog','order','OK — stanje rezervisano', {color:'#b45309', dashed:true});
+note('order','kreira Order (status = PENDING) u orderdb');
+msg('order','mq','publish order.created', {color:'#b91c1c'});
+msg('order','gw','201 Created { orderId }', {dashed:true});
+msg('gw','client','201 Created { orderId }', {dashed:true});
+
+phase('2. Asinhrono plaćanje (Message Queue)');
+msg('mq','payment','consume order.created', {color:'#b91c1c'});
+msg('payment','stripe','create PaymentIntent');
+msg('stripe','payment','clientSecret', {dashed:true});
+note('payment','klijent potvrđuje plaćanje direktno kod Stripe-a (Stripe.js)', {h:44});
+msg('stripe','payment','webhook: payment_intent.succeeded', {color:'#0f766e'});
+msg('payment','mq','publish payment.completed / payment.failed', {color:'#b91c1c'});
+
+phase('3. Ažuriranje statusa i notifikacija (Reaktivno + SSE)');
+msg('mq','order','consume payment.completed', {color:'#b91c1c'});
+note('order','Order.status = PAID (ili FAILED) u orderdb');
+msg('mq','notif','consume payment.completed', {color:'#b91c1c'});
+msg('notif','client','SSE: /api/notifications/stream — "porudžbina plaćena"', {color:'#4338ca'});
+
+y += 10;
+document.querySelectorAll('.lifeline').forEach(el => el.remove());
+actors.forEach(a => {
+  const line = document.createElement('div');
+  line.className = 'lifeline';
+  line.style.left = a.x + 'px';
+  line.style.height = (y - 90) + 'px';
+  canvas.insertBefore(line, canvas.firstChild.nextSibling);
+});
+canvas.style.height = (y + 20) + 'px';
+document.getElementById('msgs').setAttribute('width', canvas.style.width);
+document.getElementById('msgs').setAttribute('height', y+20);
+</script>
+</body>
+</html>

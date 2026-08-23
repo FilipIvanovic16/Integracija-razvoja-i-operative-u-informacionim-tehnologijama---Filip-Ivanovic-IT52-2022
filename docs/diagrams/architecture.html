@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Segoe UI', Arial, sans-serif; background: #ffffff; }
+  #canvas { position: relative; width: 1600px; height: 1080px; background: #ffffff; }
+  .box {
+    position: absolute; border-radius: 8px; padding: 10px 14px;
+    border: 2px solid #333; background: #fff; text-align: center;
+    display: flex; flex-direction: column; justify-content: center;
+    font-size: 15px; line-height: 1.35;
+  }
+  .box .title { font-weight: 700; font-size: 16px; margin-bottom: 3px; }
+  .box .sub { font-size: 12.5px; color: #444; }
+  .frontend { background: #eef2ff; border-color: #4338ca; }
+  .gateway { background: #fef3c7; border-color: #b45309; }
+  .service { background: #dbeafe; border-color: #1d4ed8; }
+  .db { background: #dcfce7; border-color: #15803d; }
+  .mq { background: #fee2e2; border-color: #b91c1c; }
+  .obs { background: #f3e8ff; border-color: #7e22ce; }
+  svg#arrows { position: absolute; top: 0; left: 0; width: 1600px; height: 1080px; pointer-events: none; }
+  .lbl {
+    position: absolute; font-size: 12px; background: rgba(255,255,255,0.9);
+    padding: 1px 5px; border-radius: 3px; color: #222; white-space: nowrap;
+  }
+  h1 { position:absolute; top: 8px; left: 20px; font-size: 20px; margin:0; color:#111; }
+  .legend { position:absolute; top: 10px; right: 20px; font-size: 12px; }
+  .legend span { display:inline-block; width:12px; height:12px; border-radius:2px; margin-right:4px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<div id="canvas">
+  <svg id="arrows"></svg>
+  <h1>ChronoShop — arhitektura mikroservisa</h1>
+
+  <div class="box frontend" id="frontend" style="left:640px; top:50px; width:320px; height:60px;">
+    <div class="title">Frontend</div>
+    <div class="sub">React + nginx · :5173</div>
+  </div>
+
+  <div class="box gateway" id="gateway" style="left:560px; top:170px; width:480px; height:80px;">
+    <div class="title">API Gateway · :8080</div>
+    <div class="sub">Spring Cloud Gateway — routing, JWT filter, CORS, rate limit</div>
+  </div>
+
+  <div class="box service" id="auth" style="left:60px; top:330px; width:270px; height:95px;">
+    <div class="title">auth-service · :8081</div>
+    <div class="sub">register / login / JWT<br>users, addresses</div>
+  </div>
+  <div class="box service" id="catalog" style="left:360px; top:330px; width:270px; height:95px;">
+    <div class="title">catalog-service · :8082</div>
+    <div class="sub">watches, brands, categories<br>+ gRPC server (stock)</div>
+  </div>
+  <div class="box service" id="order" style="left:660px; top:330px; width:270px; height:95px;">
+    <div class="title">order-service · :8083</div>
+    <div class="sub">orders, wishlist<br>+ gRPC client</div>
+  </div>
+  <div class="box service" id="payment" style="left:960px; top:330px; width:270px; height:95px;">
+    <div class="title">payment-service · :8084</div>
+    <div class="sub">Stripe payments</div>
+  </div>
+  <div class="box service" id="notification" style="left:1260px; top:330px; width:280px; height:95px;">
+    <div class="title">notification-service · :8085</div>
+    <div class="sub">WebFlux + Reactor<br>SSE, no database</div>
+  </div>
+
+  <div class="box db" id="postgres" style="left:60px; top:495px; width:1170px; height:60px;">
+    <div class="title">PostgreSQL 16 — authdb · catalogdb · orderdb · paymentdb (baza po servisu)</div>
+  </div>
+
+  <div class="box mq" id="rabbit" style="left:660px; top:610px; width:570px; height:60px;">
+    <div class="title">RabbitMQ — exchange chronoshop.events</div>
+  </div>
+
+  <div class="box obs" id="prometheus" style="left:60px; top:740px; width:270px; height:60px;">
+    <div class="title">Prometheus</div>
+    <div class="sub">metrike</div>
+  </div>
+  <div class="box obs" id="loki" style="left:360px; top:740px; width:270px; height:60px;">
+    <div class="title">Loki</div>
+    <div class="sub">logovi (JSON)</div>
+  </div>
+  <div class="box obs" id="tempo" style="left:660px; top:740px; width:270px; height:60px;">
+    <div class="title">Tempo</div>
+    <div class="sub">trace-ovi (OTLP)</div>
+  </div>
+  <div class="box obs" id="grafana" style="left:960px; top:740px; width:280px; height:60px;">
+    <div class="title">Grafana · :3000</div>
+    <div class="sub">dashboard</div>
+  </div>
+</div>
+<script>
+function rect(id) {
+  const el = document.getElementById(id);
+  const r = el.getBoundingClientRect();
+  return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, cx: (r.left+r.right)/2, cy: (r.top+r.bottom)/2, w: r.width, h: r.height };
+}
+function addLabel(x, y, text) {
+  const d = document.createElement('div');
+  d.className = 'lbl';
+  d.style.left = x + 'px';
+  d.style.top = y + 'px';
+  d.textContent = text;
+  document.getElementById('canvas').appendChild(d);
+}
+function elbowV(x1,y1,x2,y2,svg,color,dashed) {
+  // vertical-ish connector: straight line if x1==x2, else simple elbow
+  const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+  const midY = (y1+y2)/2;
+  let d;
+  if (Math.abs(x1-x2) < 2) {
+    d = `M ${x1} ${y1} L ${x2} ${y2}`;
+  } else {
+    d = `M ${x1} ${y1} L ${x1} ${midY} L ${x2} ${midY} L ${x2} ${y2}`;
+  }
+  path.setAttribute('d', d);
+  path.setAttribute('stroke', color || '#333');
+  path.setAttribute('stroke-width', '2');
+  path.setAttribute('fill', 'none');
+  if (dashed) path.setAttribute('stroke-dasharray', '6,4');
+  path.setAttribute('marker-end', 'url(#arrow-' + (color ? color.replace('#','') : 'default') + ')');
+  svg.appendChild(path);
+}
+function defineMarker(svg, color) {
+  const id = 'arrow-' + color.replace('#','');
+  if (document.getElementById(id)) return;
+  const defs = svg.querySelector('defs') || (() => { const d = document.createElementNS('http://www.w3.org/2000/svg','defs'); svg.appendChild(d); return d; })();
+  const marker = document.createElementNS('http://www.w3.org/2000/svg','marker');
+  marker.setAttribute('id', id);
+  marker.setAttribute('markerWidth', '8');
+  marker.setAttribute('markerHeight', '8');
+  marker.setAttribute('refX', '6');
+  marker.setAttribute('refY', '3');
+  marker.setAttribute('orient', 'auto');
+  const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+  path.setAttribute('d', 'M0,0 L0,6 L7,3 z');
+  path.setAttribute('fill', color);
+  marker.appendChild(path);
+  defs.appendChild(marker);
+}
+
+const svg = document.getElementById('arrows');
+const canvasRect = document.getElementById('canvas').getBoundingClientRect();
+function toLocal(p) { return { x: p.x - canvasRect.left, y: p.y - canvasRect.top }; }
+
+const colREST = '#1d4ed8';
+const colGRPC = '#b45309';
+const colMQ = '#b91c1c';
+const colSSE = '#4338ca';
+const colOBS = '#7e22ce';
+[colREST, colGRPC, colMQ, colSSE, colOBS].forEach(c => defineMarker(svg, c));
+
+function connect(fromId, toId, opts) {
+  opts = opts || {};
+  const a = rect(fromId), b = rect(toId);
+  let p1, p2;
+  if (opts.side === 'bottom-top') {
+    p1 = toLocal({x: a.cx, y: a.bottom});
+    p2 = toLocal({x: b.cx, y: b.top});
+  } else if (opts.side === 'top-bottom') {
+    p1 = toLocal({x: a.cx, y: a.top});
+    p2 = toLocal({x: b.cx, y: b.bottom});
+  } else if (opts.side === 'left-right') {
+    p1 = toLocal({x: a.left, y: a.cy});
+    p2 = toLocal({x: b.right, y: b.cy});
+  } else if (opts.side === 'right-left') {
+    p1 = toLocal({x: a.right, y: a.cy});
+    p2 = toLocal({x: b.left, y: b.cy});
+  }
+  elbowV(p1.x, p1.y, p2.x, p2.y, svg, opts.color || colREST, opts.dashed);
+  if (opts.label) {
+    const midx = (p1.x+p2.x)/2, midy = (p1.y+p2.y)/2;
+    addLabel(midx + (opts.lx||0), midy + (opts.ly||0), opts.label);
+  }
+}
+
+// Frontend <-> Gateway
+connect('frontend','gateway',{side:'bottom-top', color: colREST, label: 'REST + SSE', lx:8, ly:-14});
+
+// Gateway -> each service
+connect('gateway','auth',{side:'bottom-top', color: colREST});
+connect('gateway','catalog',{side:'bottom-top', color: colREST});
+connect('gateway','order',{side:'bottom-top', color: colREST});
+connect('gateway','payment',{side:'bottom-top', color: colREST});
+connect('gateway','notification',{side:'bottom-top', color: colREST});
+
+// order -> catalog gRPC
+connect('order','catalog',{side:'left-right', color: colGRPC, label:'gRPC: CheckStock / ReserveStock', ly:60});
+
+// order -> auth REST (user validation)
+(function(){
+  const a = rect('order'), b = rect('auth');
+  const p1 = toLocal({x:a.left+30, y:a.top});
+  const p2 = toLocal({x:b.right-30, y:b.top});
+  const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+  path.setAttribute('d', `M ${p1.x} ${p1.y} C ${p1.x} ${p1.y-40}, ${p2.x} ${p2.y-40}, ${p2.x} ${p2.y}`);
+  path.setAttribute('stroke', colREST); path.setAttribute('stroke-width','2'); path.setAttribute('fill','none');
+  path.setAttribute('marker-end','url(#arrow-' + colREST.replace('#','') + ')');
+  svg.appendChild(path);
+  addLabel((p1.x+p2.x)/2 - 60, p1.y - 62, 'REST: validacija korisnika');
+})();
+
+// services -> postgres
+connect('auth','postgres',{side:'bottom-top', color:'#15803d'});
+connect('catalog','postgres',{side:'bottom-top', color:'#15803d'});
+connect('order','postgres',{side:'bottom-top', color:'#15803d'});
+connect('payment','postgres',{side:'bottom-top', color:'#15803d'});
+
+// order/payment/notification <-> rabbit
+connect('order','rabbit',{side:'bottom-top', color: colMQ, label:'order.created', lx:-90, ly:43});
+connect('payment','rabbit',{side:'bottom-top', color: colMQ, label:'payment.completed/failed', lx:10, ly:63});
+connect('notification','rabbit',{side:'bottom-top', color: colMQ});
+
+// notification -> frontend SSE (curved, dashed)
+(function(){
+  const a = rect('notification'), b = rect('frontend');
+  const p1 = toLocal({x:a.right, y:a.top+10});
+  const p2 = toLocal({x:b.right+40, y:b.cy});
+  const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+  path.setAttribute('d', `M ${p1.x} ${p1.y} C ${p1.x+220} ${p1.y}, ${p2.x} ${p2.y+260}, ${p2.x} ${p2.y}`);
+  path.setAttribute('stroke', colSSE); path.setAttribute('stroke-width','2'); path.setAttribute('fill','none');
+  path.setAttribute('stroke-dasharray','6,4');
+  path.setAttribute('marker-end','url(#arrow-' + colSSE.replace('#','') + ')');
+  svg.appendChild(path);
+  addLabel(p1.x + 190, p1.y - 20, 'SSE: /api/notifications/stream');
+})();
+
+// observability: dashed arrows from service row down to obs row
+connect('auth','prometheus',{side:'bottom-top', color: colOBS, dashed:true});
+connect('catalog','loki',{side:'bottom-top', color: colOBS, dashed:true});
+connect('order','tempo',{side:'bottom-top', color: colOBS, dashed:true, label:'logs / metrics / traces (OTLP)', lx:-70, ly:118});
+connect('payment','tempo',{side:'bottom-top', color: colOBS, dashed:true});
+connect('notification','grafana',{side:'bottom-top', color: colOBS, dashed:true});
+
+connect('prometheus','grafana',{side:'right-left', color: colOBS, dashed:true});
+connect('loki','grafana',{side:'right-left', color: colOBS, dashed:true});
+connect('tempo','grafana',{side:'right-left', color: colOBS, dashed:true});
+</script>
+</body>
+</html>
