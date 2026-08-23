@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: ChronoShop
+    orgId: 1
+    folder: ChronoShop
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/provisioning/dashboards
