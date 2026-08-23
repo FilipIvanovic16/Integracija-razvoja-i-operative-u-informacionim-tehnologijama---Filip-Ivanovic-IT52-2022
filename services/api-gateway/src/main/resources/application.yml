@@ -41,6 +41,11 @@ spring:
           predicates:
             - Path=/api/account/**
 
+        - id: auth-service-admin-users
+          uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/api/admin/users/**
+
         - id: catalog-service-admin-uploads
           uri: ${CATALOG_SERVICE_URL:http://localhost:8082}
           predicates:
