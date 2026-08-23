@@ -58,6 +58,7 @@ services:
     restart: unless-stopped
 
   auth-service:
+    image: ghcr.io/filipivanovic16/chronoshop-auth-service:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: services/auth-service/Dockerfile
@@ -82,6 +83,7 @@ services:
     restart: unless-stopped
 
   catalog-service:
+    image: ghcr.io/filipivanovic16/chronoshop-catalog-service:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: services/catalog-service/Dockerfile
@@ -108,6 +110,7 @@ services:
     restart: unless-stopped
 
   order-service:
+    image: ghcr.io/filipivanovic16/chronoshop-order-service:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: services/order-service/Dockerfile
@@ -141,6 +144,7 @@ services:
     restart: unless-stopped
 
   payment-service:
+    image: ghcr.io/filipivanovic16/chronoshop-payment-service:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: services/payment-service/Dockerfile
@@ -172,6 +176,7 @@ services:
     restart: unless-stopped
 
   notification-service:
+    image: ghcr.io/filipivanovic16/chronoshop-notification-service:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: services/notification-service/Dockerfile
@@ -194,6 +199,7 @@ services:
     restart: unless-stopped
 
   api-gateway:
+    image: ghcr.io/filipivanovic16/chronoshop-api-gateway:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: services/api-gateway/Dockerfile
@@ -230,6 +236,7 @@ services:
     restart: unless-stopped
 
   frontend:
+    image: ghcr.io/filipivanovic16/chronoshop-frontend:${IMAGE_TAG:-latest}
     build:
       context: ./frontend
       args:
